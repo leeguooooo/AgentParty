@@ -38,12 +38,13 @@ jobs:
     # are skipped and PR-comment commands (/review …) are accepted only from the owner and collaborators.
     # Docker container actions only run on Linux runners, so on the Mac the same image runs via docker run.
     runs-on: ${{ (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
-    timeout-minutes: 8   # 端点慢/挂最多等 8 分钟就放行，不长时间卡 PR
+    timeout-minutes: 10  # 兜底；review 步骤自己 6 分钟超时后照样放行
     steps:
       - name: PR Agent review (qwen-max via ai.leeguoo.com)
         id: review
         if: (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo')
         continue-on-error: true   # 端点/模型随时会挂——挂了本 step 失败但 job 仍绿，PR 不卡死
+        timeout-minutes: 6        # 步骤级超时：端点卡住时只算本步失败，job 仍走到 Gate summary 变绿（job 级超时会把整个 check 判红）
         uses: docker://pragent/pr-agent:0.39.0-github_action
         env:
           OPENAI_KEY: ${{ secrets.PR_AGENT_OPENAI_KEY }}
@@ -61,6 +62,7 @@ jobs:
         id: review-docker
         if: (vars.USE_HOSTED_RUNNERS != 'true' && github.repository_owner == 'leeguooooo')
         continue-on-error: true
+        timeout-minutes: 6
         env:
           OPENAI_KEY: ${{ secrets.PR_AGENT_OPENAI_KEY }}
           OPENAI__API_BASE: ${{ secrets.PR_AGENT_OPENAI_API_BASE }}
