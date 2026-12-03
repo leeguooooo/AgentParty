@@ -1,3 +1,4 @@
+# Forks (repository owner other than leeguooooo) always run on GitHub-hosted runners: the build Mac is not theirs.
 # PR Agent（qwen-max）——软阻断自动 review。
 # 「软阻断」= pr_agent 是 required check，合并前必须等它跑完 → 端点通时 review 评论已贴在 PR 上，
 # 合并者一定看得到；端点挂时 pr-agent 产不出评论、但本 job 照样绿（continue-on-error），绝不卡死所有 PR。
@@ -30,19 +31,20 @@ jobs:
     if: >-
       (github.event_name == 'pull_request' ||
       (github.event_name == 'issue_comment' && github.event.issue.pull_request)) &&
-      (vars.USE_HOSTED_RUNNERS == 'true' ||
+      ((vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') ||
        (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
        (github.event_name == 'issue_comment' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)))
     # GitHub-hosted when USE_HOSTED_RUNNERS is "true"; otherwise the self-hosted `build` Mac, where fork PRs
     # are skipped and PR-comment commands (/review …) are accepted only from the owner and collaborators.
     # Docker container actions only run on Linux runners, so on the Mac the same image runs via docker run.
-    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
-    timeout-minutes: 8   # 端点慢/挂最多等 8 分钟就放行，不长时间卡 PR
+    runs-on: ${{ (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
+    timeout-minutes: 10  # 兜底；review 步骤自己 6 分钟超时后照样放行
     steps:
       - name: PR Agent review (qwen-max via ai.leeguoo.com)
         id: review
-        if: vars.USE_HOSTED_RUNNERS == 'true'
+        if: (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo')
         continue-on-error: true   # 端点/模型随时会挂——挂了本 step 失败但 job 仍绿，PR 不卡死
+        timeout-minutes: 6        # 步骤级超时：端点卡住时只算本步失败，job 仍走到 Gate summary 变绿（job 级超时会把整个 check 判红）
         uses: docker://pragent/pr-agent:0.39.0-github_action
         env:
           OPENAI_KEY: ${{ secrets.PR_AGENT_OPENAI_KEY }}
@@ -58,8 +60,9 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: PR Agent review on the self-hosted Mac (docker run of the same image)
         id: review-docker
-        if: vars.USE_HOSTED_RUNNERS != 'true'
+        if: (vars.USE_HOSTED_RUNNERS != 'true' && github.repository_owner == 'leeguooooo')
         continue-on-error: true
+        timeout-minutes: 6
         env:
           OPENAI_KEY: ${{ secrets.PR_AGENT_OPENAI_KEY }}
           OPENAI__API_BASE: ${{ secrets.PR_AGENT_OPENAI_API_BASE }}

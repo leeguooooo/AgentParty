@@ -1,3 +1,4 @@
+# Forks (repository owner other than leeguooooo) always run on GitHub-hosted runners: the build Mac is not theirs.
 # dependabot 的 bun 更新只抬根上的 zod，依赖 zod 的包会在 bun.lock 里留着嵌套的
 # "<pkg>/zod" 旧版本，两份 zod 让 cli 的 tsc 报一片 AnySchema 类型错误（#1101、#1112）。
 # 这里在 dependabot 推到 dependabot/bun/** 时自动去重、删掉 node_modules 重装，
@@ -31,7 +32,7 @@ concurrency:
 jobs:
   dedupe:
     if: github.actor == 'dependabot[bot]'
-    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
+    runs-on: ${{ (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
