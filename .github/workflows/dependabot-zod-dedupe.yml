@@ -12,6 +12,8 @@
 # 注意：GITHUB_TOKEN 推的提交也不会触发 PR 的 CI。推送后会在 PR 上留评论，
 # 需要有人关掉再重新打开 PR（或推一个空提交）让 CI 在新 head 上重跑。
 name: dependabot zod dedupe
+# Runners: the self-hosted `build` Mac (Apple Silicon) by default; set the repository variable
+# USE_HOSTED_RUNNERS=true to go back to GitHub-hosted runners.
 
 on:
   push:
@@ -29,7 +31,7 @@ concurrency:
 jobs:
   dedupe:
     if: github.actor == 'dependabot[bot]'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

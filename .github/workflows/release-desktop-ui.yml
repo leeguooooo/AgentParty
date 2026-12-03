@@ -1,4 +1,6 @@
 name: release desktop UI
+# Runners: the self-hosted `build` Mac (Apple Silicon) by default; set the repository variable
+# USE_HOSTED_RUNNERS=true to go back to GitHub-hosted runners.
 
 on:
   workflow_run:
@@ -39,7 +41,7 @@ jobs:
          github.event.workflow_run.conclusion == 'success' &&
          github.event.workflow_run.head_branch == 'main')
       }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     permissions:
       contents: read
     outputs:
@@ -70,7 +72,7 @@ jobs:
     name: build, sign, and publish desktop UI
     needs: resolve-source
     if: needs.resolve-source.outputs.current == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     environment:
       name: release
     permissions:

@@ -77,7 +77,8 @@ describe("desktop release workflow", () => {
   });
 
   test("checks desktop Rust and version consistency on macOS before full check passes", () => {
-    expect(desktopCheckJob).toContain("runs-on: macos-14");
+    // macos-14 on GitHub-hosted runners (USE_HOSTED_RUNNERS=true), else the self-hosted build Mac
+    expect(desktopCheckJob).toMatch(/runs-on: .*'macos-14'/);
     expect(desktopCheckJob).toContain("if: needs.changes.outputs.cli_only != 'true'");
     expect(desktopCheckJob).toContain("uses: ./.github/actions/bun-install");
     expect(desktopCheckJob).toContain("bun run prepare:sidecar");

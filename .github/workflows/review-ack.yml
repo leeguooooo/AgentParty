@@ -7,6 +7,8 @@
 # job 名 review_ack_runner ≠ required 的 context(review-ack)，避免两个同名 check 冲突。
 # pr_agent 端点挂时以 workflow completed 为已尽责，不要求它必须产出评论；CodeRabbit 仍须对当前 head 落 review。
 name: Review Ack Gate
+# Runners: the self-hosted `build` Mac (Apple Silicon) by default; set the repository variable
+# USE_HOSTED_RUNNERS=true to go back to GitHub-hosted runners.
 
 on:
   pull_request:
@@ -35,8 +37,11 @@ jobs:
   review_ack_runner:
     if: >-
       (github.event_name != 'issue_comment' || github.event.issue.pull_request) &&
-      (github.event_name != 'workflow_run' || github.event.workflow_run.event == 'pull_request')
-    runs-on: ubuntu-latest
+      (github.event_name != 'workflow_run' || github.event.workflow_run.event == 'pull_request') &&
+      (vars.USE_HOSTED_RUNNERS == 'true' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    # GitHub-hosted when USE_HOSTED_RUNNERS is "true"; otherwise the self-hosted `build` Mac, where fork PRs
+    # must not run (their review-ack status then stays pending, which keeps them unmergeable).
+    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0

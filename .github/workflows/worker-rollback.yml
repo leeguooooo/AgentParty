@@ -1,4 +1,6 @@
 name: worker-rollback
+# Runners: the self-hosted `build` Mac (Apple Silicon) by default; set the repository variable
+# USE_HOSTED_RUNNERS=true to go back to GitHub-hosted runners.
 
 # worker 代码一键回滚（#420）。手动触发，回退到上一个（或指定的）已发布 deployment。
 # 注意：只回滚 worker 代码。D1 schema 的回退是破坏性、不可自动化的，只能人工 time-travel
@@ -24,7 +26,7 @@ concurrency:
 
 jobs:
   guard:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     steps:
       - name: validate inputs
         env:
@@ -38,7 +40,7 @@ jobs:
 
   rollback:
     needs: guard
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     environment: worker-prod
     steps:
       - uses: actions/checkout@v7

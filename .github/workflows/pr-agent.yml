@@ -4,6 +4,8 @@
 # 模型走自建 OpenAI 兼容端点 ai.leeguoo.com；key/base 存 GitHub Secret，不进代码。
 # 同仓库分支 PR 才拿得到 secret；fork PR 无 secret 会自动 no-op（安全，不用 pull_request_target）。
 name: PR Agent (qwen · soft-gate)
+# Runners: the self-hosted `build` Mac (Apple Silicon) by default; set the repository variable
+# USE_HOSTED_RUNNERS=true to go back to GitHub-hosted runners.
 
 on:
   pull_request:
@@ -26,13 +28,17 @@ jobs:
   pr_agent:
     # 只处理 PR（含 PR 评论里的 /review /improve /ask 命令），跳过纯 issue 评论
     if: >-
-      github.event_name == 'pull_request' ||
-      (github.event_name == 'issue_comment' && github.event.issue.pull_request)
-    runs-on: ubuntu-latest
+      (github.event_name == 'pull_request' ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request)) &&
+      (vars.USE_HOSTED_RUNNERS == 'true' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    # GitHub-hosted when USE_HOSTED_RUNNERS is "true"; otherwise the self-hosted `build` Mac (fork PRs skipped).
+    # Docker container actions only run on Linux runners, so on the Mac the same image runs via docker run.
+    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     timeout-minutes: 8   # 端点慢/挂最多等 8 分钟就放行，不长时间卡 PR
     steps:
       - name: PR Agent review (qwen-max via ai.leeguoo.com)
         id: review
+        if: vars.USE_HOSTED_RUNNERS == 'true'
         continue-on-error: true   # 端点/模型随时会挂——挂了本 step 失败但 job 仍绿，PR 不卡死
         uses: docker://pragent/pr-agent:0.39.0-github_action
         env:
@@ -47,9 +53,43 @@ jobs:
           GITHUB_ACTION_CONFIG__AUTO_IMPROVE: "true"
           GITHUB_ACTION_CONFIG__AUTO_DESCRIBE: "false"
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: PR Agent review on the self-hosted Mac (docker run of the same image)
+        id: review-docker
+        if: vars.USE_HOSTED_RUNNERS != 'true'
+        continue-on-error: true
+        env:
+          OPENAI_KEY: ${{ secrets.PR_AGENT_OPENAI_KEY }}
+          OPENAI__API_BASE: ${{ secrets.PR_AGENT_OPENAI_API_BASE }}
+          CONFIG__MODEL: "openai/qwen-max"
+          CONFIG__FALLBACK_MODELS: '["openai/qwen-max"]'
+          CONFIG__CUSTOM_MODEL_MAX_TOKENS: "32000"
+          CONFIG__RESPONSE_LANGUAGE: "zh-cn"
+          CONFIG__PUBLISH_OUTPUT_PROGRESS: "false"
+          GITHUB_ACTION_CONFIG__AUTO_REVIEW: "true"
+          GITHUB_ACTION_CONFIG__AUTO_IMPROVE: "true"
+          GITHUB_ACTION_CONFIG__AUTO_DESCRIBE: "false"
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          docker run --rm \
+            -v "$GITHUB_EVENT_PATH:/github/workflow/event.json:ro" \
+            -e GITHUB_EVENT_PATH=/github/workflow/event.json \
+            -e GITHUB_EVENT_NAME -e GITHUB_REPOSITORY -e GITHUB_SERVER_URL -e GITHUB_API_URL \
+            -e GITHUB_SHA -e GITHUB_REF -e GITHUB_RUN_ID -e GITHUB_ACTIONS \
+            -e OPENAI_KEY \
+            -e OPENAI__API_BASE \
+            -e CONFIG__MODEL \
+            -e CONFIG__FALLBACK_MODELS \
+            -e CONFIG__CUSTOM_MODEL_MAX_TOKENS \
+            -e CONFIG__RESPONSE_LANGUAGE \
+            -e CONFIG__PUBLISH_OUTPUT_PROGRESS \
+            -e GITHUB_ACTION_CONFIG__AUTO_REVIEW \
+            -e GITHUB_ACTION_CONFIG__AUTO_IMPROVE \
+            -e GITHUB_ACTION_CONFIG__AUTO_DESCRIBE \
+            -e GITHUB_TOKEN \
+            pragent/pr-agent:0.39.0-github_action
       - name: Gate summary（软阻断：合并前必须等本 check 跑完、读 review）
         run: |
-          if [ "${{ steps.review.outcome }}" = "success" ]; then
+          if [ "${{ steps.review.outcome }}" = "success" ] || [ "${{ steps.review-docker.outcome }}" = "success" ]; then
             echo "✅ pr-agent review 已产出并贴到 PR——合并前请先读它、处理真问题。"
           else
             echo "::warning::pr-agent review 未产出（端点不可达/超时）——本次无评论，按设计不阻断合并。"
