@@ -1,3 +1,4 @@
+# Forks (repository owner other than leeguooooo) always run on GitHub-hosted runners: the build Mac is not theirs.
 name: release
 # Runners: the self-hosted `build` Mac (Apple Silicon) by default; set the repository variable
 # USE_HOSTED_RUNNERS=true to go back to GitHub-hosted runners. The tag-only
@@ -25,8 +26,8 @@ jobs:
   # 都让 non_cli=true → 回落全量 check。配错只会多跑，绝不漏测。
   changes:
     # GitHub-hosted when USE_HOSTED_RUNNERS is "true"; otherwise the self-hosted `build` Mac, where fork PRs must not run.
-    if: vars.USE_HOSTED_RUNNERS == 'true' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
+    if: (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     permissions:
       contents: read
       pull-requests: read # dorny/paths-filter 在 PR 模式下用 API 列变更文件（含 fork PR / 默认权限收紧时）
@@ -63,7 +64,7 @@ jobs:
     # No job-level fork guard here (the check-* jobs must stay unconditional at job level): on the
     # self-hosted `build` Mac a fork PR gets skip=true below, so no check-* step runs its code there;
     # `full check` then fails the fork PR explicitly.
-    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
+    runs-on: ${{ (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     permissions:
       actions: read
     outputs:
@@ -73,7 +74,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          FORK_ON_SELF_HOSTED: ${{ vars.USE_HOSTED_RUNNERS != 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          FORK_ON_SELF_HOSTED: ${{ (vars.USE_HOSTED_RUNNERS != 'true' && github.repository_owner == 'leeguooooo') && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
         run: |
           set -uo pipefail
           skip=false
@@ -125,7 +126,7 @@ jobs:
     needs: [changes, prior-green]
     # No job-level if (cli/plugin must run on every path): on the self-hosted `build` Mac fork PRs get
     # prior-green skip=true, so none of the steps below runs their code; `full check` fails them.
-    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
+    runs-on: ${{ (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     permissions:
       contents: read
     strategy:
@@ -154,7 +155,7 @@ jobs:
     needs: [changes, prior-green]
     # No job-level if (cli/plugin must run on every path): on the self-hosted `build` Mac fork PRs get
     # prior-green skip=true, so none of the steps below runs their code; `full check` fails them.
-    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
+    runs-on: ${{ (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     permissions:
       contents: read
     steps:
@@ -170,8 +171,8 @@ jobs:
   check-rest:
     name: check ${{ matrix.ws }}
     needs: [changes, prior-green]
-    if: needs.changes.outputs.cli_only != 'true' && (vars.USE_HOSTED_RUNNERS == 'true' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
+    if: needs.changes.outputs.cli_only != 'true' && ((vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     permissions:
       contents: read
     strategy:
@@ -195,7 +196,7 @@ jobs:
     needs: [changes, prior-green]
     # No job-level if (cli/plugin must run on every path): on the self-hosted `build` Mac fork PRs get
     # prior-green skip=true, so none of the steps below runs their code; `full check` fails them.
-    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
+    runs-on: ${{ (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     permissions:
       contents: read
     strategy:
@@ -223,8 +224,8 @@ jobs:
   check-worker:
     name: check worker (shard ${{ matrix.shard }}/6)
     needs: [changes, prior-green]
-    if: needs.changes.outputs.cli_only != 'true' && (vars.USE_HOSTED_RUNNERS == 'true' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
+    if: needs.changes.outputs.cli_only != 'true' && ((vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     permissions:
       contents: read
     strategy:
@@ -248,8 +249,8 @@ jobs:
   check-worker-types:
     name: check worker (types)
     needs: [changes, prior-green]
-    if: needs.changes.outputs.cli_only != 'true' && (vars.USE_HOSTED_RUNNERS == 'true' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
+    if: needs.changes.outputs.cli_only != 'true' && ((vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     permissions:
       contents: read
     steps:
@@ -266,8 +267,8 @@ jobs:
     name: check desktop (macOS)
     needs: [changes, prior-green]
     # macOS-14 on GitHub-hosted runners when USE_HOSTED_RUNNERS is "true"; otherwise the self-hosted `build` Mac (fork PRs skipped).
-    if: needs.changes.outputs.cli_only != 'true' && (vars.USE_HOSTED_RUNNERS == 'true' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'macos-14' || fromJSON('["self-hosted","build"]') }}
+    if: needs.changes.outputs.cli_only != 'true' && ((vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') && 'macos-14' || fromJSON('["self-hosted","build"]') }}
     permissions:
       contents: read
     steps:
@@ -310,8 +311,8 @@ jobs:
   # 再考虑收紧成阻断项。
   dependency-audit:
     name: dependency audit (bun audit)
-    if: github.event_name == 'pull_request' && (vars.USE_HOSTED_RUNNERS == 'true' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
+    if: github.event_name == 'pull_request' && ((vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     permissions:
       contents: read
     steps:
@@ -338,8 +339,8 @@ jobs:
   # 非 tag 时 skip（聚合门禁把 skipped 当通过）。
   version-contract:
     needs: changes
-    if: startsWith(github.ref, 'refs/tags/v') && (vars.USE_HOSTED_RUNNERS == 'true' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
+    if: startsWith(github.ref, 'refs/tags/v') && ((vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     permissions:
       contents: read
     steps:
@@ -375,12 +376,12 @@ jobs:
     if: always()
     # Aggregates results only (no checkout), so it also runs for fork PRs on the self-hosted runner,
     # where it fails them: their checks were skipped, and skipped must not read as passed.
-    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
+    runs-on: ${{ (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     permissions:
       contents: read
     steps:
       - name: fork PRs are not tested on the self-hosted runner
-        if: vars.USE_HOSTED_RUNNERS != 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        if: (vars.USE_HOSTED_RUNNERS != 'true' && github.repository_owner == 'leeguooooo') && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
         run: |
           echo "::error::fork PRs do not run on the self-hosted build Mac: test the branch from this repository, or set USE_HOSTED_RUNNERS=true"
           exit 1
