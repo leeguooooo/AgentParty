@@ -130,7 +130,15 @@ jobs:
         if: ${{ needs.prior-green.outputs.skip != 'true' }}
       - working-directory: cli
         if: ${{ needs.prior-green.outputs.skip != 'true' }}
-        run: bun test --shard=${{ matrix.shard }}/6
+        run: |
+          # On the self-hosted build Mac, test with an empty HOME and no claude binary, like a hosted
+          # runner: the native-format guard (claude-native-format-guard.test.ts) otherwise checks the
+          # Claude Code installed on that machine instead of skipping.
+          if [ "$RUNNER_ENVIRONMENT" = self-hosted ]; then
+            export HOME="$RUNNER_TEMP/home" AGENTPARTY_CLAUDE_BINARY=/nonexistent/claude
+            mkdir -p "$HOME"
+          fi
+          bun test --shard=${{ matrix.shard }}/6
 
   # cli tsc 只跑一次（不放进分片，避免每片重复 typecheck）。
   check-cli-types:
