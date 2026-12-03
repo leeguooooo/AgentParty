@@ -30,8 +30,11 @@ jobs:
     if: >-
       (github.event_name == 'pull_request' ||
       (github.event_name == 'issue_comment' && github.event.issue.pull_request)) &&
-      (vars.USE_HOSTED_RUNNERS == 'true' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-    # GitHub-hosted when USE_HOSTED_RUNNERS is "true"; otherwise the self-hosted `build` Mac (fork PRs skipped).
+      (vars.USE_HOSTED_RUNNERS == 'true' ||
+       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+       (github.event_name == 'issue_comment' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)))
+    # GitHub-hosted when USE_HOSTED_RUNNERS is "true"; otherwise the self-hosted `build` Mac, where fork PRs
+    # are skipped and PR-comment commands (/review …) are accepted only from the owner and collaborators.
     # Docker container actions only run on Linux runners, so on the Mac the same image runs via docker run.
     runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     timeout-minutes: 8   # 端点慢/挂最多等 8 分钟就放行，不长时间卡 PR

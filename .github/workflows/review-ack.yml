@@ -38,9 +38,11 @@ jobs:
     if: >-
       (github.event_name != 'issue_comment' || github.event.issue.pull_request) &&
       (github.event_name != 'workflow_run' || github.event.workflow_run.event == 'pull_request') &&
-      (vars.USE_HOSTED_RUNNERS == 'true' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+      (vars.USE_HOSTED_RUNNERS == 'true' || !github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository)
     # GitHub-hosted when USE_HOSTED_RUNNERS is "true"; otherwise the self-hosted `build` Mac, where fork PRs
-    # must not run (their review-ack status then stays pending, which keeps them unmergeable).
+    # must not run (their review-ack status then stays pending, which keeps them unmergeable). The check
+    # covers every event carrying a pull_request (pull_request and pull_request_review both check out the
+    # PR merge ref); issue_comment and workflow_run check out the default branch.
     runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     timeout-minutes: 5
     steps:
