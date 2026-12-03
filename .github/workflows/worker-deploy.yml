@@ -1,4 +1,6 @@
 name: worker-deploy
+# Runners: the self-hosted `build` Mac (Apple Silicon) by default; set the repository variable
+# USE_HOSTED_RUNNERS=true to go back to GitHub-hosted runners.
 
 # worker 部署 + D1 迁移自动化（#420）。
 # 触发：推 v* tag（随发布走）或手动 workflow_dispatch。
@@ -25,7 +27,7 @@ jobs:
   # 迁移编号守卫（快）。release.yml 的全量门禁也跑，这里独立再跑一次，
   # 保证本 workflow 单独 dispatch 时也有守卫。
   guard:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/bun-install
@@ -33,7 +35,7 @@ jobs:
 
   deploy:
     needs: guard
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     # GitHub Environment 提供 prod 的 Cloudflare 凭据 + smoke token。
     environment: worker-prod
     steps:

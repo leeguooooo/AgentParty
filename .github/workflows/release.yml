@@ -1,4 +1,7 @@
 name: release
+# Runners: the self-hosted `build` Mac (Apple Silicon) by default; set the repository variable
+# USE_HOSTED_RUNNERS=true to go back to GitHub-hosted runners. The tag-only
+# release chain (build, desktop, release jobs) always stays on GitHub-hosted runners.
 
 # 触发：PR / main push 跑完整门禁；推 v* tag 先跑同一门禁，再发布。
 # bun build --compile 支持跨平台交叉编译，5 个三元组全部在同一台 ubuntu runner
@@ -21,7 +24,9 @@ jobs:
   # 任何 cli/ 之外的文件（worker/web/shared/scripts/desktop/workflow/根 package.json…）
   # 都让 non_cli=true → 回落全量 check。配错只会多跑，绝不漏测。
   changes:
-    runs-on: ubuntu-latest
+    # GitHub-hosted when USE_HOSTED_RUNNERS is "true"; otherwise the self-hosted `build` Mac, where fork PRs must not run.
+    if: vars.USE_HOSTED_RUNNERS == 'true' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     permissions:
       contents: read
       pull-requests: read # dorny/paths-filter 在 PR 模式下用 API 列变更文件（含 fork PR / 默认权限收紧时）
@@ -55,7 +60,10 @@ jobs:
   # 那是 main 那次跑不出来的新信息。
   prior-green:
     name: prior green check
-    runs-on: ubuntu-latest
+    # No job-level fork guard here (the check-* jobs must stay unconditional at job level): on the
+    # self-hosted `build` Mac a fork PR gets skip=true below, so no check-* step runs its code there;
+    # `full check` then fails the fork PR explicitly.
+    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     permissions:
       actions: read
     outputs:
@@ -65,9 +73,16 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          FORK_ON_SELF_HOSTED: ${{ vars.USE_HOSTED_RUNNERS != 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
         run: |
           set -uo pipefail
           skip=false
+          # Fork PR code must not run on the self-hosted build Mac (full check fails these PRs instead).
+          if [ "$FORK_ON_SELF_HOSTED" = "true" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "fork PR on the self-hosted runner: check steps skipped"
+            exit 0
+          fi
           if [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
             # 读成一行一个 run id：不靠变量分词（那在非 bash 下静默变成"整串当一个元素"）。
             while IFS= read -r run_id; do
@@ -108,7 +123,9 @@ jobs:
   check-cli:
     name: check cli (shard ${{ matrix.shard }}/6)
     needs: [changes, prior-green]
-    runs-on: ubuntu-latest
+    # No job-level if (cli/plugin must run on every path): on the self-hosted `build` Mac fork PRs get
+    # prior-green skip=true, so none of the steps below runs their code; `full check` fails them.
+    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     permissions:
       contents: read
     strategy:
@@ -121,13 +138,23 @@ jobs:
         if: ${{ needs.prior-green.outputs.skip != 'true' }}
       - working-directory: cli
         if: ${{ needs.prior-green.outputs.skip != 'true' }}
-        run: bun test --shard=${{ matrix.shard }}/6
+        run: |
+          # On the self-hosted build Mac, test with an empty HOME and no claude binary, like a hosted
+          # runner: the native-format guard (claude-native-format-guard.test.ts) otherwise checks the
+          # Claude Code installed on that machine instead of skipping.
+          if [ "$RUNNER_ENVIRONMENT" = self-hosted ]; then
+            export HOME="$RUNNER_TEMP/home" AGENTPARTY_CLAUDE_BINARY=/nonexistent/claude
+            mkdir -p "$HOME"
+          fi
+          bun test --shard=${{ matrix.shard }}/6
 
   # cli tsc 只跑一次（不放进分片，避免每片重复 typecheck）。
   check-cli-types:
     name: check cli (types)
     needs: [changes, prior-green]
-    runs-on: ubuntu-latest
+    # No job-level if (cli/plugin must run on every path): on the self-hosted `build` Mac fork PRs get
+    # prior-green skip=true, so none of the steps below runs their code; `full check` fails them.
+    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     permissions:
       contents: read
     steps:
@@ -143,8 +170,8 @@ jobs:
   check-rest:
     name: check ${{ matrix.ws }}
     needs: [changes, prior-green]
-    if: needs.changes.outputs.cli_only != 'true'
-    runs-on: ubuntu-latest
+    if: needs.changes.outputs.cli_only != 'true' && (vars.USE_HOSTED_RUNNERS == 'true' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     permissions:
       contents: read
     strategy:
@@ -166,7 +193,9 @@ jobs:
   check-plugin:
     name: check Claude plugin (${{ matrix.claude }})
     needs: [changes, prior-green]
-    runs-on: ubuntu-latest
+    # No job-level if (cli/plugin must run on every path): on the self-hosted `build` Mac fork PRs get
+    # prior-green skip=true, so none of the steps below runs their code; `full check` fails them.
+    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     permissions:
       contents: read
     strategy:
@@ -194,8 +223,8 @@ jobs:
   check-worker:
     name: check worker (shard ${{ matrix.shard }}/6)
     needs: [changes, prior-green]
-    if: needs.changes.outputs.cli_only != 'true'
-    runs-on: ubuntu-latest
+    if: needs.changes.outputs.cli_only != 'true' && (vars.USE_HOSTED_RUNNERS == 'true' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     permissions:
       contents: read
     strategy:
@@ -219,8 +248,8 @@ jobs:
   check-worker-types:
     name: check worker (types)
     needs: [changes, prior-green]
-    if: needs.changes.outputs.cli_only != 'true'
-    runs-on: ubuntu-latest
+    if: needs.changes.outputs.cli_only != 'true' && (vars.USE_HOSTED_RUNNERS == 'true' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     permissions:
       contents: read
     steps:
@@ -236,8 +265,9 @@ jobs:
   check-desktop:
     name: check desktop (macOS)
     needs: [changes, prior-green]
-    if: needs.changes.outputs.cli_only != 'true'
-    runs-on: macos-14
+    # macOS-14 on GitHub-hosted runners when USE_HOSTED_RUNNERS is "true"; otherwise the self-hosted `build` Mac (fork PRs skipped).
+    if: needs.changes.outputs.cli_only != 'true' && (vars.USE_HOSTED_RUNNERS == 'true' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'macos-14' || fromJSON('["self-hosted","build"]') }}
     permissions:
       contents: read
     steps:
@@ -280,8 +310,8 @@ jobs:
   # 再考虑收紧成阻断项。
   dependency-audit:
     name: dependency audit (bun audit)
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request' && (vars.USE_HOSTED_RUNNERS == 'true' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     permissions:
       contents: read
     steps:
@@ -308,8 +338,8 @@ jobs:
   # 非 tag 时 skip（聚合门禁把 skipped 当通过）。
   version-contract:
     needs: changes
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v') && (vars.USE_HOSTED_RUNNERS == 'true' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     permissions:
       contents: read
     steps:
@@ -343,10 +373,17 @@ jobs:
       - check-desktop
       - version-contract
     if: always()
-    runs-on: ubuntu-latest
+    # Aggregates results only (no checkout), so it also runs for fork PRs on the self-hosted runner,
+    # where it fails them: their checks were skipped, and skipped must not read as passed.
+    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     permissions:
       contents: read
     steps:
+      - name: fork PRs are not tested on the self-hosted runner
+        if: vars.USE_HOSTED_RUNNERS != 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        run: |
+          echo "::error::fork PRs do not run on the self-hosted build Mac: test the branch from this repository, or set USE_HOSTED_RUNNERS=true"
+          exit 1
       - name: aggregate workspace check results
         env:
           # changes 必进判定：它挂了会让所有 check-* 因缺上游而 skipped，而 skipped 记作通过——
@@ -389,6 +426,8 @@ jobs:
       - check-worker
       - check-worker-types
       - version-contract
+    # Tag-only release chain (build → desktop → release) stays on GitHub-hosted runners: it needs Linux
+    # for the linux-x64 binary smoke tests and an Intel Mac for the darwin-x64 desktop build.
     runs-on: ubuntu-latest
     permissions:
       contents: read # checkout
@@ -513,6 +552,7 @@ jobs:
     needs:
       - check-desktop
       - version-contract
+    # Stays on GitHub-hosted macOS (Intel + Apple Silicon): see the build job.
     runs-on: ${{ matrix.runner }}
     environment:
       name: release
@@ -898,6 +938,7 @@ jobs:
     concurrency:
       group: desktop-updater-fixed-channel
       cancel-in-progress: false
+    # Stays on GitHub-hosted runners with the rest of the tag-only release chain (see the build job).
     runs-on: ubuntu-latest
     permissions:
       actions: read # 等待同 tag/SHA 的 worker-deploy + runtime-peers v3 smoke 完成
