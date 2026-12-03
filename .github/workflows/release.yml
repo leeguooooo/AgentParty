@@ -60,8 +60,9 @@ jobs:
   # 那是 main 那次跑不出来的新信息。
   prior-green:
     name: prior green check
-    # GitHub-hosted when USE_HOSTED_RUNNERS is "true"; otherwise the self-hosted `build` Mac, where fork PRs must not run.
-    if: vars.USE_HOSTED_RUNNERS == 'true' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # No job-level fork guard here (the check-* jobs must stay unconditional at job level): on the
+    # self-hosted `build` Mac a fork PR gets skip=true below, so no check-* step runs its code there;
+    # `full check` then fails the fork PR explicitly.
     runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     permissions:
       actions: read
@@ -72,9 +73,16 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          FORK_ON_SELF_HOSTED: ${{ vars.USE_HOSTED_RUNNERS != 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
         run: |
           set -uo pipefail
           skip=false
+          # Fork PR code must not run on the self-hosted build Mac (full check fails these PRs instead).
+          if [ "$FORK_ON_SELF_HOSTED" = "true" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "fork PR on the self-hosted runner: check steps skipped"
+            exit 0
+          fi
           if [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
             # 读成一行一个 run id：不靠变量分词（那在非 bash 下静默变成"整串当一个元素"）。
             while IFS= read -r run_id; do
@@ -115,8 +123,8 @@ jobs:
   check-cli:
     name: check cli (shard ${{ matrix.shard }}/6)
     needs: [changes, prior-green]
-    # GitHub-hosted when USE_HOSTED_RUNNERS is "true"; otherwise the self-hosted `build` Mac, where fork PRs must not run.
-    if: vars.USE_HOSTED_RUNNERS == 'true' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # No job-level if (cli/plugin must run on every path): on the self-hosted `build` Mac fork PRs get
+    # prior-green skip=true, so none of the steps below runs their code; `full check` fails them.
     runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     permissions:
       contents: read
@@ -144,8 +152,8 @@ jobs:
   check-cli-types:
     name: check cli (types)
     needs: [changes, prior-green]
-    # GitHub-hosted when USE_HOSTED_RUNNERS is "true"; otherwise the self-hosted `build` Mac, where fork PRs must not run.
-    if: vars.USE_HOSTED_RUNNERS == 'true' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # No job-level if (cli/plugin must run on every path): on the self-hosted `build` Mac fork PRs get
+    # prior-green skip=true, so none of the steps below runs their code; `full check` fails them.
     runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     permissions:
       contents: read
@@ -185,8 +193,8 @@ jobs:
   check-plugin:
     name: check Claude plugin (${{ matrix.claude }})
     needs: [changes, prior-green]
-    # GitHub-hosted when USE_HOSTED_RUNNERS is "true"; otherwise the self-hosted `build` Mac, where fork PRs must not run.
-    if: vars.USE_HOSTED_RUNNERS == 'true' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # No job-level if (cli/plugin must run on every path): on the self-hosted `build` Mac fork PRs get
+    # prior-green skip=true, so none of the steps below runs their code; `full check` fails them.
     runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     permissions:
       contents: read
