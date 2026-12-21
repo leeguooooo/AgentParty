@@ -138,6 +138,10 @@ describe("macOS desktop installer", () => {
     expect(installer).toContain('mv "$backup" "$dst"');
   });
 
+  // These tests spawn a shell plus dozens of executable fixtures. Under load on the
+  // shared Mac, process startup alone can exceed Bun's default five-second limit.
+  const installerFixtureTimeout = 30_000;
+
   test("terminates an old app process that ignores the graceful quit before replacement", () => {
     const run = runInstaller(false, false, false, true);
     try {
@@ -150,7 +154,7 @@ describe("macOS desktop installer", () => {
     } finally {
       rmSync(run.root, { recursive: true, force: true });
     }
-  });
+  }, installerFixtureTimeout);
 
   test("installs a fully verified production fixture through the real shell flow", () => {
     const run = runInstaller(false);
@@ -161,7 +165,7 @@ describe("macOS desktop installer", () => {
     } finally {
       rmSync(run.root, { recursive: true, force: true });
     }
-  });
+  }, installerFixtureTimeout);
 
   test("restores the old app when the staged replacement move fails", () => {
     const run = runInstaller(true);
@@ -172,7 +176,7 @@ describe("macOS desktop installer", () => {
     } finally {
       rmSync(run.root, { recursive: true, force: true });
     }
-  });
+  }, installerFixtureTimeout);
 
   test("rejects an unnotarized preview without explicit consent", () => {
     const run = runInstaller(false, true, false);
@@ -183,7 +187,7 @@ describe("macOS desktop installer", () => {
     } finally {
       rmSync(run.root, { recursive: true, force: true });
     }
-  });
+  }, installerFixtureTimeout);
 
   test("installs an unnotarized preview after explicit consent", () => {
     const run = runInstaller(false, true, true);
@@ -195,7 +199,7 @@ describe("macOS desktop installer", () => {
     } finally {
       rmSync(run.root, { recursive: true, force: true });
     }
-  });
+  }, installerFixtureTimeout);
 
   test("rewrites and reloads an enabled login item that points at an old installation", () => {
     const run = runInstaller(false, false, false, false, true, true);
@@ -210,5 +214,5 @@ describe("macOS desktop installer", () => {
     } finally {
       rmSync(run.root, { recursive: true, force: true });
     }
-  });
+  }, installerFixtureTimeout);
 });
