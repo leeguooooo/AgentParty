@@ -9,7 +9,10 @@ runs:
     - uses: oven-sh/setup-bun@v2
       with:
         bun-version: "1.3.14"
+    # The self-hosted Mac already has a persistent Bun cache. Do not restore or upload
+    # that shared directory for each job. Keep the frozen install on both runner types.
     - name: cache bun install
+      if: ${{ runner.environment == 'github-hosted' }}
       uses: actions/cache@v4
       with:
         path: ~/.bun/install/cache
